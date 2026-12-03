@@ -16,6 +16,8 @@ pub enum ActionKind {
     Lock,
     /// Log out of the session
     Logout,
+    /// Hibernate the session
+    Hibernate,
     /// Custom command execution
     Command(String),
 }
@@ -60,6 +62,7 @@ impl ActionItem {
             ActionKind::Suspend => ("action-suspend", "Suspend", "Suspend to RAM", "moon"),
             ActionKind::Lock => ("action-lock", "Lock Screen", "Lock the session", "lock"),
             ActionKind::Logout => ("action-logout", "Log Out", "End the session", "sign-out"),
+            ActionKind::Hibernate => ("action-hibernate", "Hibernate", "Hibernate the session", "hibernate"),
             ActionKind::Command(cmd) => {
                 return Self {
                     id: format!("action-cmd-{}", cmd.len()),
@@ -88,6 +91,7 @@ impl ActionItem {
             Self::builtin(ActionKind::Suspend),
             Self::builtin(ActionKind::Lock),
             Self::builtin(ActionKind::Logout),
+            Self::builtin(ActionKind::Hibernate),
         ]
     }
 }
@@ -116,17 +120,25 @@ impl IconProvider for ActionItem {
     }
 }
 
+/// Spawn a power command via `systemctl`, falling back to `loginctl` on non-systemd systems.
+fn spawn_power_cmd(action: &str) -> std::io::Result<std::process::Child> {
+    Command::new("systemctl")
+        .arg(action)
+        .spawn()
+        .or_else(|_| Command::new("loginctl").arg(action).spawn())
+}
+
 impl Executable for ActionItem {
     fn execute(&self) -> anyhow::Result<()> {
         match &self.kind {
             ActionKind::Shutdown => {
-                Command::new("systemctl").arg("poweroff").spawn()?;
+                spawn_power_cmd("poweroff")?;
             }
             ActionKind::Reboot => {
-                Command::new("systemctl").arg("reboot").spawn()?;
+                spawn_power_cmd("reboot")?;
             }
             ActionKind::Suspend => {
-                Command::new("systemctl").arg("suspend").spawn()?;
+                spawn_power_cmd("suspend")?;
             }
             ActionKind::Lock => {
                 Command::new("loginctl").arg("lock-session").spawn()?;
@@ -135,6 +147,9 @@ impl Executable for ActionItem {
                 Command::new("loginctl")
                     .args(["terminate-session", "self"])
                     .spawn()?;
+            }
+            ActionKind::Hibernate => {
+                Command::new("loginctl").arg("hibernate").spawn()?;
             }
             ActionKind::Command(cmd) => {
                 // Custom commands should be disowned from daemon
