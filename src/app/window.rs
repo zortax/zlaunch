@@ -3,19 +3,62 @@ use crate::compositor::Compositor;
 use crate::config::{ConfigModule, LauncherMode, get_combined_modules};
 use crate::items::{ApplicationItem, ListItem, WindowItem};
 use crate::ui::LauncherView;
-use gpui_kit::component::Root;
+use gpui_kit::base::input::Copy;
+use gpui_kit::base::{TextSelection, TextSelectionLayer};
+use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
-    App, AppContext, Bounds, Entity, WindowBackgroundAppearance, WindowBounds, WindowDecorations,
-    WindowHandle, WindowKind, WindowOptions,
+    App, AppContext, Bounds, ClipboardItem, Context, Entity, InteractiveElement, IntoElement,
+    ParentElement, Styled, Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations,
+    WindowHandle, WindowKind, WindowOptions, div,
     layer_shell::{Anchor, KeyboardInteractivity, LayerShellOptions},
     point, px, size,
 };
 use std::sync::Arc;
 use tracing::warn;
 
+/// Custom window root for layer-shell surfaces.
+/// Avoids `gpui_kit::component::Root`'s `window_border()`, which draws a CSD
+/// shadow/inset across transparent layer-shell backdrops.
+pub struct LauncherRoot {
+    view: Entity<LauncherView>,
+}
+
+impl LauncherRoot {
+    fn new(view: Entity<LauncherView>) -> Self {
+        Self { view }
+    }
+
+    fn on_action_copy(&mut self, _: &Copy, window: &mut Window, cx: &mut Context<Self>) {
+        let text = TextSelection::selected_text(window, cx).trim().to_string();
+        if text.is_empty() {
+            cx.propagate();
+            return;
+        }
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+    }
+}
+
+impl gpui_kit::Render for LauncherRoot {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        window.set_rem_size(cx.theme().font_size);
+
+        div()
+            .id("root")
+            .key_context("Root")
+            .on_action(cx.listener(Self::on_action_copy))
+            .relative()
+            .size_full()
+            .font_family(cx.theme().font_family.clone())
+            .bg(cx.theme().background)
+            .text_color(cx.theme().foreground)
+            .child(TextSelectionLayer)
+            .child(self.view.clone())
+    }
+}
+
 /// Handle to an open launcher window, containing both the window and view entity.
 pub struct LauncherWindow {
-    pub handle: WindowHandle<Root>,
+    pub handle: WindowHandle<LauncherRoot>,
     pub launcher_view: Entity<LauncherView>,
 }
 
@@ -95,6 +138,12 @@ fn create_and_show_window_impl(
             layer: config.layer_shell_layer.into(),
             // Anchor to all edges = fullscreen overlay
             anchor: Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
+            // Cover panels like Waybar when backdrop is enabled
+            exclusive_zone: if config.enable_backdrop {
+                Some(px(-1.0))
+            } else {
+                None
+            },
             // Exclusive keyboard so typing works immediately
             keyboard_interactivity: KeyboardInteractivity::Exclusive,
             ..Default::default()
@@ -121,7 +170,7 @@ fn create_and_show_window_impl(
         // Store the view entity for later access
         *launcher_view_cell.borrow_mut() = Some(view.clone());
 
-        cx.new(|cx| Root::new(view, window, cx))
+        cx.new(|_cx| LauncherRoot::new(view))
     })?;
 
     window_handle.update(cx, |_root, window, _cx| {
@@ -138,7 +187,7 @@ fn create_and_show_window_impl(
     })
 }
 
-pub fn close_window(handle: &WindowHandle<Root>, cx: &mut App) {
+pub fn close_window(handle: &WindowHandle<LauncherRoot>, cx: &mut App) {
     let _ = handle.update(cx, |_root, window, _cx| {
         window.remove_window();
     });

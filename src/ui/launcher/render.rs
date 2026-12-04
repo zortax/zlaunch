@@ -71,6 +71,7 @@ impl gpui_kit::Render for LauncherView {
                 .on_action(cx.listener(Self::switch_mode_prev))
                 .on_action(cx.listener(Self::delete_clipboard_entry))
                 .size_full()
+                .bg(theme.backdrop_color)
                 .flex()
                 .items_center()
                 .justify_center()
