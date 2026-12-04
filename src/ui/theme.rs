@@ -393,6 +393,8 @@ pub struct LauncherTheme {
     pub window_border: Hsla,
     #[serde(with = "pixels_serde")]
     pub window_border_radius: Pixels,
+    #[serde(with = "hsla_serde")]
+    pub backdrop_color: Hsla,
 
     // List items
     #[serde(with = "pixels_serde")]
@@ -564,6 +566,7 @@ impl Default for LauncherTheme {
             window_background: hsla(0.0, 0.0, 0.06, 0.7), // ~70% opaque dark
             window_border: hsla(0.0, 0.0, 1.0, 0.094),    // ~9% white
             window_border_radius: px(12.0),
+            backdrop_color: hsla(0.0, 0.0, 0.0, 0.3),     // 30% black backdrop
 
             // List items
             item_margin_x: px(8.0),

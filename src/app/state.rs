@@ -1,7 +1,7 @@
+use crate::app::window::LauncherRoot;
 use crate::ipc::IpcServerHandle;
 use crate::items::{ApplicationItem, ListItem};
 use gpui_kit::WindowHandle;
-use gpui_kit::component::Root;
 
 /// Context for a single view in the navigation stack.
 /// Each view has its own items, filter state, and selection.
@@ -45,7 +45,7 @@ pub struct AppState {
     /// IPC server handle for receiving commands
     pub ipc_server: Option<IpcServerHandle>,
     /// Current window handle if visible
-    pub window_handle: Option<WindowHandle<Root>>,
+    pub window_handle: Option<WindowHandle<LauncherRoot>>,
     /// Whether the window is currently visible
     pub window_visible: bool,
 }
